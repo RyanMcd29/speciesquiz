@@ -196,13 +196,13 @@ export function HomeClient() {
     <AppShell
       hero={
         <LandingHero
-          title="Real-time marine trivia built on verified species data."
-          description="Spin up a room, share the code, and work through the full 112-image scientific-name deck without leaving the browser."
+          title="Real-time marine trivia."
+          description="Create or join a duel and answer scientific names as they appear."
           ctaPrimary={{ label: "Create a room", href: "#create-room" }}
           ctaSecondary={{ label: "Join a match", href: "#join-room" }}
           stats={[
-            { value: "112", label: "Species cards in the deck" },
-            { value: "3", label: "Marine categories covered" },
+            { value: "112", label: "Species cards" },
+            { value: "3", label: "Categories" },
             { value: "Up to 112", label: "Rounds per room" },
           ]}
           accent={
@@ -226,48 +226,22 @@ export function HomeClient() {
         />
       }
       aside={
-        <div className="space-y-5 text-sm text-slate-300">
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-slate-500">
-              Match Design
-            </p>
-            <p className="mt-2">
-              The server generates a full scientific-name deck from the available species catalog
-              and keeps room state authoritative inside Supabase.
-            </p>
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-slate-500">
-              Realtime Model
-            </p>
-            <p className="mt-2">
-              Clients subscribe to room updates over Supabase Realtime and refetch snapshots when
-              the room changes.
-            </p>
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-slate-500">
-              Deployment
-            </p>
-            <p className="mt-2">
-              The app is ready for Vercel once the three Supabase env vars are configured in the
-              project settings.
-            </p>
-          </div>
+        <div className="hidden lg:block space-y-3 text-sm text-slate-300">
+          <p className="text-xs uppercase tracking-[0.4em] text-slate-500">How it plays</p>
+          <p>
+            Join a room and answer scientific-name questions.
+          </p>
         </div>
       }
       >
       <SectionCard
         eyebrow="Revision Mode"
         title="Study species one image at a time"
-        description="Open a focused practice run that shows the species image and four scientific names, with wrong answers pulled from the same category where possible."
+        description="Solo practice with four scientific-name choices."
       >
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <div className="space-y-4 text-sm text-slate-300">
-            <p>
-              Use this when you want quick revision without waiting for a multiplayer room. It is
-              a clean solo path designed for image-to-scientific-name recall.
-            </p>
+            <p>Reveal instantly and keep going until you finish the deck.</p>
             <div className="flex flex-wrap gap-2">
               <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.3em] text-slate-300">
                 4 answer choices
@@ -293,7 +267,7 @@ export function HomeClient() {
 
       <SectionCard
         title="Host a new room"
-        description="Choose your player name, set the number of rounds, and create a room code for the scientific-name deck."
+        description="Pick a nickname and create a room."
       >
         <form
           id="create-room"
@@ -331,7 +305,7 @@ export function HomeClient() {
 
       <SectionCard
         title="Join an existing duel"
-        description="Enter the room code from the host and jump straight into the lobby or the next live round."
+        description="Enter a code to join."
       >
         <form
           id="join-room"

@@ -1,5 +1,6 @@
 import { customAlphabet } from "nanoid";
 
+import { DEFAULT_ROOM_SETTINGS } from "@/lib/room-settings";
 import type {
   QuestionChoice,
   QuestionOptionsPayload,
@@ -7,14 +8,6 @@ import type {
   RoomSettings,
   SpeciesRow,
 } from "@/lib/types";
-
-export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
-  questionCount: 112,
-  questionDurationMs: 15_000,
-  leaderboardDurationMs: 4_500,
-  scientificNameRatio: 1,
-  categories: ["fish", "invertebrate", "seaweed"],
-};
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const roomCode = customAlphabet(ROOM_CODE_ALPHABET, 6);

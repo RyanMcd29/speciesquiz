@@ -66,6 +66,7 @@ export function RevisionClient({ questions }: { questions: RevisionQuestion[] })
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [answeredCount, setAnsweredCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
+  const [showMobileAside, setShowMobileAside] = useState(false);
 
   const filteredQuestions = questions.filter(
     (question) => activeCategory === "all" || question.category === activeCategory,
@@ -143,7 +144,6 @@ export function RevisionClient({ questions }: { questions: RevisionQuestion[] })
           Solo Revision
         </p>
         <h2 className="text-2xl font-semibold text-white">{activeCategoryMeta.label}</h2>
-        <p className="text-sm text-slate-300">{activeCategoryMeta.description}</p>
       </section>
 
       <section className="space-y-3 rounded-[24px] border border-white/10 bg-slate-900/30 p-4 backdrop-blur-xl">
@@ -189,11 +189,6 @@ export function RevisionClient({ questions }: { questions: RevisionQuestion[] })
           <StatusPill label={`${correctCount}/${answeredCount} correct`} variant="accent" />
           <StatusPill label={`${accuracy}% accuracy`} variant="muted" />
         </div>
-        <p className="text-sm text-slate-300">
-          {isComplete
-            ? "This revision run is complete. Restart the deck or switch categories for another pass."
-            : "Each card keeps distractors in the same category where possible, so the recall stays realistic."}
-        </p>
       </section>
 
       <div className="flex flex-wrap gap-2">
@@ -215,7 +210,7 @@ export function RevisionClient({ questions }: { questions: RevisionQuestion[] })
   );
 
   return (
-    <AppShell mode="immersive" aside={aside}>
+    <AppShell mode="immersive" aside={aside} showAsideOnMobile={showMobileAside}>
       <section className="rounded-[28px] border border-white/10 bg-slate-900/65 px-5 py-4 shadow-[0_20px_80px] shadow-slate-950/50 backdrop-blur-xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-2">
@@ -226,10 +221,19 @@ export function RevisionClient({ questions }: { questions: RevisionQuestion[] })
               <StatusPill label="Same-category distractors" variant="accent" />
             </div>
           </div>
-          <p className="max-w-xl text-sm text-slate-300">
-            Work through the deck at your own pace, reveal the answer immediately, and keep
-            moving until you have revised every species in the selected category.
-          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p className="max-w-xl text-sm text-slate-300">
+              Answer, reveal, and move on. Finish the selected deck.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowMobileAside((v) => !v)}
+              aria-expanded={showMobileAside}
+              className="inline-flex items-center justify-center rounded-full border border-white/20 px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5"
+            >
+              {showMobileAside ? "Hide panel" : "Deck & stats"}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -317,10 +321,7 @@ export function RevisionClient({ questions }: { questions: RevisionQuestion[] })
                 <StatusPill label={`${correctCount}/${answeredCount} correct`} variant="accent" />
                 <StatusPill label={`${accuracy}% accuracy`} variant="muted" />
               </div>
-              <p className="text-sm text-slate-300">
-                Restart this deck for another pass, or jump to a specific category from the focus
-                panel to keep drilling the species that still need repetition.
-              </p>
+              <p className="text-sm text-slate-300">Restart or switch categories.</p>
               <div className="flex flex-wrap justify-center gap-3">
                 <button
                   type="button"

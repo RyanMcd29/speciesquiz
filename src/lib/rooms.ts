@@ -7,10 +7,14 @@ import {
   buildQuestionPack,
   buildRoomCode,
   computeScore,
-  DEFAULT_ROOM_SETTINGS,
   normalizeNickname,
   sanitizeNickname,
 } from "@/lib/game";
+import {
+  DEFAULT_ROOM_SETTINGS,
+  buildValidatedRoomSettings,
+  ensureRoomSettingsMutable,
+} from "@/lib/room-settings";
 import { getSpeciesPool } from "@/lib/species";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type {
@@ -37,24 +41,55 @@ function normalizeCode(value: string) {
   return value.trim().toUpperCase();
 }
 
+function ensureSessionId(value: string) {
+  const sessionId = value.trim();
+
+  if (!sessionId) {
+    throw new HttpError(400, "Missing session identifier.");
+  }
+
+  return sessionId;
+}
+
 function isConflict(error: PostgrestError | null) {
   return error?.code === "23505";
 }
 
-async function touchRoom(roomId: string) {
-  const now = new Date().toISOString();
+function buildRoomActivityFields(now: Date) {
+  const timestamp = now.toISOString();
 
-  const { error } = await supabaseAdmin
-    .from("rooms")
-    .update({
-      updated_at: now,
-      last_activity_at: now,
-    })
-    .eq("id", roomId);
+  return {
+    timestamp,
+    last_activity_at: timestamp,
+    updated_at: timestamp,
+  };
+}
+
+async function updateRoomRecord(roomId: string, values: Record<string, unknown>) {
+  const { error } = await supabaseAdmin.from("rooms").update(values).eq("id", roomId);
 
   if (error) {
     throw error;
   }
+}
+
+async function withSnapshot<T extends object>(data: T, code: string, sessionId: string) {
+  return {
+    ...data,
+    snapshot: await getRoomSnapshot({
+      code,
+      sessionId,
+    }),
+  };
+}
+
+async function touchRoom(roomId: string) {
+  const { last_activity_at, updated_at } = buildRoomActivityFields(new Date());
+
+  await updateRoomRecord(roomId, {
+    last_activity_at,
+    updated_at,
+  });
 }
 
 async function getRoomByCode(code: string) {
@@ -185,28 +220,23 @@ async function buildUniqueRoomCode() {
   throw new HttpError(500, "Unable to allocate a room code.");
 }
 
-function resolveSettings(partialSettings?: Partial<RoomSettings>) {
-  return parseRoomSettings({
-    ...DEFAULT_ROOM_SETTINGS,
-    ...partialSettings,
-  });
-}
-
 export async function createRoom(input: {
   nickname: string;
   sessionId: string;
   settings?: Partial<RoomSettings>;
 }) {
   const nickname = ensureNickname(input.nickname);
-  const sessionId = input.sessionId.trim();
+  const sessionId = ensureSessionId(input.sessionId);
 
-  if (!sessionId) {
-    throw new HttpError(400, "Missing session identifier.");
-  }
-
-  const settings = resolveSettings(input.settings);
+  const speciesRows = await getSpeciesPool();
+  const settings = buildValidatedRoomSettings({
+    currentSettings: DEFAULT_ROOM_SETTINGS,
+    partialSettings: input.settings,
+    speciesRows,
+  });
   const code = await buildUniqueRoomCode();
-  const now = new Date().toISOString();
+  const now = new Date();
+  const { timestamp, last_activity_at, updated_at } = buildRoomActivityFields(now);
 
   const { data: room, error: roomError } = await supabaseAdmin
     .from("rooms")
@@ -218,8 +248,8 @@ export async function createRoom(input: {
       current_question_id: null,
       question_started_at: null,
       question_ends_at: null,
-      last_activity_at: now,
-      updated_at: now,
+      last_activity_at,
+      updated_at,
     })
     .select("*")
     .single<RoomRow>();
@@ -231,8 +261,8 @@ export async function createRoom(input: {
   const { error: hostError } = await supabaseAdmin.from("room_hosts").upsert({
     room_id: room.id,
     host_session_id: sessionId,
-    created_at: now,
-    updated_at: now,
+    created_at: timestamp,
+    updated_at: timestamp,
   });
 
   if (hostError) {
@@ -250,8 +280,8 @@ export async function createRoom(input: {
       connected: true,
       eligible_from_question_index: 0,
       last_answered_question_id: null,
-      created_at: now,
-      updated_at: now,
+      created_at: timestamp,
+      updated_at: timestamp,
     });
 
   if (playerError) {
@@ -263,6 +293,40 @@ export async function createRoom(input: {
   };
 }
 
+export async function updateRoomSettings(input: {
+  code: string;
+  sessionId: string;
+  settings: Partial<Pick<RoomSettings, "questionCount">>;
+}) {
+  const room = await getRoomByCode(input.code);
+  const sessionId = ensureSessionId(input.sessionId);
+  ensureRoomSettingsMutable(room.status);
+
+  const host = await getHost(room.id);
+  ensureHost(host?.host_session_id, sessionId);
+
+  const currentSettings = parseRoomSettings(room.settings);
+  const speciesRows = await getSpeciesPool();
+  const nextSettings = buildValidatedRoomSettings({
+    currentSettings,
+    partialSettings: input.settings,
+    speciesRows,
+  });
+
+  if (nextSettings.questionCount === currentSettings.questionCount) {
+    return withSnapshot({ ok: true }, room.code, sessionId);
+  }
+
+  const { last_activity_at, updated_at } = buildRoomActivityFields(new Date());
+  await updateRoomRecord(room.id, {
+    settings: nextSettings,
+    last_activity_at,
+    updated_at,
+  });
+
+  return withSnapshot({ ok: true }, room.code, sessionId);
+}
+
 export async function joinRoom(input: {
   code: string;
   nickname: string;
@@ -270,14 +334,10 @@ export async function joinRoom(input: {
 }) {
   const room = await getRoomByCode(input.code);
   const nickname = ensureNickname(input.nickname);
-  const sessionId = input.sessionId.trim();
-
-  if (!sessionId) {
-    throw new HttpError(400, "Missing session identifier.");
-  }
+  const sessionId = ensureSessionId(input.sessionId);
 
   const existingPlayer = await getPlayerBySession(room.id, sessionId);
-  const now = new Date().toISOString();
+  const { timestamp } = buildRoomActivityFields(new Date());
 
   if (existingPlayer) {
     const { error } = await supabaseAdmin
@@ -286,7 +346,7 @@ export async function joinRoom(input: {
         nickname,
         normalized_nickname: normalizeNickname(nickname),
         connected: true,
-        updated_at: now,
+        updated_at: timestamp,
       })
       .eq("id", existingPlayer.id);
 
@@ -312,8 +372,8 @@ export async function joinRoom(input: {
       connected: true,
       eligible_from_question_index: eligibleFromQuestionIndex,
       last_answered_question_id: null,
-      created_at: now,
-      updated_at: now,
+      created_at: timestamp,
+      updated_at: timestamp,
     });
 
     if (isConflict(error)) {
@@ -327,13 +387,9 @@ export async function joinRoom(input: {
 
   await touchRoom(room.id);
 
-  return {
+  return withSnapshot({
     code: room.code,
-    snapshot: await getRoomSnapshot({
-      code: room.code,
-      sessionId,
-    }),
-  };
+  }, room.code, sessionId);
 }
 
 function ensureHost(hostSessionId: string | undefined, sessionId: string) {
@@ -344,15 +400,10 @@ function ensureHost(hostSessionId: string | undefined, sessionId: string) {
 
 export async function startGame(input: { code: string; sessionId: string }) {
   const room = await getRoomByCode(input.code);
+  const sessionId = ensureSessionId(input.sessionId);
 
   if (room.status === "question" && room.current_question_id) {
-    return {
-      ok: true,
-      snapshot: await getRoomSnapshot({
-        code: room.code,
-        sessionId: input.sessionId,
-      }),
-    };
+    return withSnapshot({ ok: true }, room.code, sessionId);
   }
 
   if (room.status !== "lobby") {
@@ -360,12 +411,13 @@ export async function startGame(input: { code: string; sessionId: string }) {
   }
 
   const host = await getHost(room.id);
-  ensureHost(host?.host_session_id, input.sessionId);
+  ensureHost(host?.host_session_id, sessionId);
 
   const settings = parseRoomSettings(room.settings);
   const speciesRows = await getSpeciesPool();
   const questions = buildQuestionPack(room.id, speciesRows, settings);
   const now = new Date();
+  const { timestamp, last_activity_at, updated_at } = buildRoomActivityFields(now);
 
   const { error: cleanupError } = await supabaseAdmin
     .from("room_questions")
@@ -388,9 +440,8 @@ export async function startGame(input: { code: string; sessionId: string }) {
     now.getTime() + settings.questionDurationMs,
   ).toISOString();
 
-  const { error: roomError } = await supabaseAdmin
-    .from("rooms")
-    .update({
+  try {
+    await updateRoomRecord(room.id, {
       settings: {
         ...settings,
         questionCount: questions.length,
@@ -399,25 +450,17 @@ export async function startGame(input: { code: string; sessionId: string }) {
       status: "question",
       current_question_index: 0,
       current_question_id: questions[0]?.id ?? null,
-      question_started_at: now.toISOString(),
+      question_started_at: timestamp,
       question_ends_at: questionEndsAt,
-      last_activity_at: now.toISOString(),
-      updated_at: now.toISOString(),
-    })
-    .eq("id", room.id);
-
-  if (roomError) {
+      last_activity_at,
+      updated_at,
+    });
+  } catch (roomError) {
     await supabaseAdmin.from("room_questions").delete().eq("room_id", room.id);
     throw roomError;
   }
 
-  return {
-    ok: true,
-    snapshot: await getRoomSnapshot({
-      code: room.code,
-      sessionId: input.sessionId,
-    }),
-  };
+  return withSnapshot({ ok: true }, room.code, sessionId);
 }
 
 export async function submitAnswer(input: {
@@ -426,12 +469,13 @@ export async function submitAnswer(input: {
   selectedOption: string;
 }) {
   const room = await getRoomByCode(input.code);
+  const sessionId = ensureSessionId(input.sessionId);
 
   if (room.status !== "question" || !room.current_question_id) {
     throw new HttpError(409, "There is no active question.");
   }
 
-  const player = await getPlayerBySession(room.id, input.sessionId);
+  const player = await getPlayerBySession(room.id, sessionId);
   if (!player) {
     throw new HttpError(403, "Join the room before answering.");
   }
@@ -511,52 +555,41 @@ export async function submitAnswer(input: {
 
   await touchRoom(room.id);
 
-  return {
-    ok: true,
-    isCorrect,
-    scoreAwarded,
-    snapshot: await getRoomSnapshot({
-      code: room.code,
-      sessionId: input.sessionId,
-    }),
-  };
+  return withSnapshot(
+    {
+      ok: true,
+      isCorrect,
+      scoreAwarded,
+    },
+    room.code,
+    sessionId,
+  );
 }
 
 export async function advanceRoom(input: { code: string; sessionId: string }) {
   const room = await getRoomByCode(input.code);
+  const sessionId = ensureSessionId(input.sessionId);
   const host = await getHost(room.id);
-  ensureHost(host?.host_session_id, input.sessionId);
+  ensureHost(host?.host_session_id, sessionId);
 
   const settings = parseRoomSettings(room.settings);
   const now = new Date();
+  const { timestamp, last_activity_at, updated_at } = buildRoomActivityFields(now);
 
   if (room.status === "question") {
     const leaderboardEndsAt = new Date(
       now.getTime() + settings.leaderboardDurationMs,
     ).toISOString();
 
-    const { error } = await supabaseAdmin
-      .from("rooms")
-      .update({
-        status: "leaderboard",
-        question_started_at: now.toISOString(),
-        question_ends_at: leaderboardEndsAt,
-        last_activity_at: now.toISOString(),
-        updated_at: now.toISOString(),
-      })
-      .eq("id", room.id);
+    await updateRoomRecord(room.id, {
+      status: "leaderboard",
+      question_started_at: timestamp,
+      question_ends_at: leaderboardEndsAt,
+      last_activity_at,
+      updated_at,
+    });
 
-    if (error) {
-      throw error;
-    }
-
-    return {
-      ok: true,
-      snapshot: await getRoomSnapshot({
-        code: room.code,
-        sessionId: input.sessionId,
-      }),
-    };
+    return withSnapshot({ ok: true }, room.code, sessionId);
   }
 
   if (room.status === "leaderboard") {
@@ -573,59 +606,33 @@ export async function advanceRoom(input: { code: string; sessionId: string }) {
     }
 
     if (!nextQuestion) {
-      const { error } = await supabaseAdmin
-        .from("rooms")
-        .update({
-          status: "finished",
-          current_question_id: null,
-          question_started_at: null,
-          question_ends_at: null,
-          last_activity_at: now.toISOString(),
-          updated_at: now.toISOString(),
-        })
-        .eq("id", room.id);
+      await updateRoomRecord(room.id, {
+        status: "finished",
+        current_question_id: null,
+        question_started_at: null,
+        question_ends_at: null,
+        last_activity_at,
+        updated_at,
+      });
 
-      if (error) {
-        throw error;
-      }
-
-      return {
-        ok: true,
-        snapshot: await getRoomSnapshot({
-          code: room.code,
-          sessionId: input.sessionId,
-        }),
-      };
+      return withSnapshot({ ok: true }, room.code, sessionId);
     }
 
     const questionEndsAt = new Date(
       now.getTime() + settings.questionDurationMs,
     ).toISOString();
 
-    const { error } = await supabaseAdmin
-      .from("rooms")
-      .update({
-        status: "question",
-        current_question_index: nextQuestionIndex,
-        current_question_id: nextQuestion.id,
-        question_started_at: now.toISOString(),
-        question_ends_at: questionEndsAt,
-        last_activity_at: now.toISOString(),
-        updated_at: now.toISOString(),
-      })
-      .eq("id", room.id);
+    await updateRoomRecord(room.id, {
+      status: "question",
+      current_question_index: nextQuestionIndex,
+      current_question_id: nextQuestion.id,
+      question_started_at: timestamp,
+      question_ends_at: questionEndsAt,
+      last_activity_at,
+      updated_at,
+    });
 
-    if (error) {
-      throw error;
-    }
-
-    return {
-      ok: true,
-      snapshot: await getRoomSnapshot({
-        code: room.code,
-        sessionId: input.sessionId,
-      }),
-    };
+    return withSnapshot({ ok: true }, room.code, sessionId);
   }
 
   throw new HttpError(409, "This room cannot advance right now.");
@@ -637,11 +644,9 @@ export async function getRoomSnapshot(input: {
 }): Promise<RoomSnapshot> {
   const room = await getRoomByCode(input.code);
   const [host, players] = await Promise.all([getHost(room.id), getPlayers(room.id)]);
+  const sessionId = input.sessionId?.trim() || null;
   const me =
-    input.sessionId?.trim()
-      ? players.find((player) => player.session_id === input.sessionId?.trim()) ??
-        null
-      : null;
+    sessionId ? players.find((player) => player.session_id === sessionId) ?? null : null;
   const currentQuestion = room.current_question_id
     ? await getQuestionById(room.current_question_id)
     : null;
@@ -652,7 +657,7 @@ export async function getRoomSnapshot(input: {
       ])
     : [[], null];
   const settings = parseRoomSettings(room.settings);
-  const isHost = host?.host_session_id === input.sessionId?.trim();
+  const isHost = host?.host_session_id === sessionId;
 
   const answeredSet = new Set(answerRows.map((answer) => answer.player_id));
   const eligiblePlayers = players.filter(

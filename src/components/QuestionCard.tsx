@@ -37,8 +37,8 @@ export function QuestionCard({
   const questionLabel = questionType === "image" ? "Identify the species" : "Scientific name";
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 rounded-[28px] border border-white/10 bg-slate-900/60 p-5 shadow-[0_20px_70px] shadow-slate-950/45 backdrop-blur-md">
-      <div className="grid h-full min-h-0 grid-rows-[minmax(260px,1fr)_auto] gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:grid-rows-1 lg:gap-6">
+    <div className="flex h-full min-h-0 flex-col gap-2 rounded-[28px] border border-white/10 bg-slate-900/60 p-4 shadow-[0_20px_70px] shadow-slate-950/45 backdrop-blur-md sm:p-5">
+      <div className="grid h-full min-h-0 grid-rows-[minmax(200px,1fr)_auto] gap-2 sm:gap-4 sm:grid-rows-[minmax(260px,1fr)_auto] lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:grid-rows-1 lg:gap-6">
         <div className="relative h-full min-h-0 overflow-hidden rounded-2xl border border-white/5 bg-slate-950/60 shadow-inner shadow-slate-950/20">
           <div className="relative h-full w-full p-3">
             <Image
@@ -77,7 +77,6 @@ export function QuestionCard({
             <h2 className="text-2xl font-semibold text-white sm:text-3xl xl:text-4xl">
               {questionPrompt}
             </h2>
-            <p className="text-sm text-slate-300">Answer by selecting the correct label below.</p>
           </div>
           <div className="flex flex-1 min-h-0 flex-col gap-4 overflow-hidden">
             <div className="flex-1 min-h-0 overflow-hidden">{footer}</div>

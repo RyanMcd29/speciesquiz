@@ -28,17 +28,17 @@ export function LandingHero({
   accent,
 }: LandingHeroProps) {
   return (
-    <section className="relative overflow-hidden rounded-[32px] border border-white/10 bg-gradient-to-br from-slate-900/90 via-zinc-900 to-slate-950/80 p-8 shadow-[0_45px_120px] shadow-indigo-900/40">
+    <section className="relative overflow-hidden rounded-[32px] border border-white/10 bg-gradient-to-br from-slate-900/90 via-zinc-900 to-slate-950/80 p-6 shadow-[0_45px_120px] shadow-indigo-900/40 sm:p-8">
       <div className="absolute -top-16 right-6 hidden h-36 w-36 rounded-full bg-sky-400/30 blur-3xl lg:block" />
       <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-3 lg:max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-cyan-300/70">
             Species Intelligence
           </p>
-          <h1 className="text-4xl font-semibold leading-tight text-white tracking-tight lg:text-5xl">
+          <h1 className="text-3xl font-semibold leading-tight text-white tracking-tight sm:text-4xl lg:text-5xl">
             {title}
           </h1>
-          <p className="text-lg text-slate-200/90">{description}</p>
+          <p className="text-base text-slate-200/90 sm:text-lg">{description}</p>
           <div className="flex flex-wrap gap-3">
             <a
               href={ctaPrimary.href}

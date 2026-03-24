@@ -8,6 +8,7 @@ import {
   logRouteError,
   withNoStoreHeaders,
 } from "@/lib/http";
+import { MAX_QUESTION_COUNT, MIN_QUESTION_COUNT } from "@/lib/room-settings";
 import { createRoom } from "@/lib/rooms";
 
 const createRoomSchema = z.object({
@@ -15,7 +16,12 @@ const createRoomSchema = z.object({
   sessionId: z.string().min(1),
   settings: z
     .object({
-      questionCount: z.number().int().min(4).max(112).optional(),
+      questionCount: z
+        .number()
+        .int()
+        .min(MIN_QUESTION_COUNT)
+        .max(MAX_QUESTION_COUNT)
+        .optional(),
     })
     .partial()
     .optional(),

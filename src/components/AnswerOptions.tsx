@@ -2,7 +2,7 @@
 
 import type { MouseEvent } from "react";
 
-type AnswerOption = {
+export type AnswerOption = {
   value: string;
   label: string;
   hint?: string;
@@ -30,7 +30,7 @@ export function AnswerOptions({ options, onSelect, isLocked }: AnswerOptionsProp
   };
 
   return (
-    <div className="grid h-full gap-3 md:grid-cols-2">
+    <div className="grid h-full grid-cols-2 gap-2 sm:gap-3">
       {options.map((option) => {
         const statusClass = option.status ? statusStyles[option.status] : "border-white/10 bg-white/5 text-white";
         return (
@@ -39,9 +39,9 @@ export function AnswerOptions({ options, onSelect, isLocked }: AnswerOptionsProp
             key={option.value}
             onClick={handleSelect(option.value)}
             disabled={option.disabled || isLocked}
-            className={`flex h-full min-h-[110px] flex-col justify-between gap-2 rounded-2xl border px-4 py-4 text-left text-base transition hover:-translate-y-0.5 hover:border-white/40 ${statusClass} ${option.disabled ? "cursor-not-allowed opacity-70" : ""}`}
+            className={`flex h-full min-h-[82px] sm:min-h-[92px] flex-col justify-between gap-1 sm:gap-2 rounded-2xl border px-3 py-2.5 text-left text-sm transition hover:-translate-y-0.5 hover:border-white/40 ${statusClass} ${option.disabled ? "cursor-not-allowed opacity-70" : ""} sm:px-4 sm:py-4 sm:text-base`}
           >
-            <span className="text-lg font-semibold">{option.label}</span>
+            <span className="text-base font-semibold sm:text-lg">{option.label}</span>
             {option.hint && <span className="text-xs uppercase tracking-[0.4em] text-slate-300">{option.hint}</span>}
           </button>
         );
